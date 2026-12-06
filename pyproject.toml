@@ -1,0 +1,49 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scidataguard"
+version = "0.1.0"
+description = "Scientific measurement validation, units, uncertainty, and reproducible audits"
+maintainers = [{name = "amine-creator103"}]
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["numpy>=1.26,<3", "pandas>=2.2,<4", "pint>=0.24,<1"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=18,<27"]
+excel = ["openpyxl>=3.1.5,<4", "defusedxml>=0.7,<1"]
+analysis = ["scipy>=1.13,<2"]
+pipeline = ["PyYAML>=6.0.2,<7"]
+plots = ["matplotlib>=3.8,<4"]
+dev = ["pytest>=8", "pytest-cov>=7", "hypothesis>=6", "ruff>=0.11", "mypy>=1.15", "pandas-stubs>=2.2", "build>=1.2", "twine>=6", "mkdocs>=1.6", "pip-audit>=2.8", "hatchling>=1.27"]
+
+[tool.coverage.run]
+patch = ["subprocess"]
+
+[project.scripts]
+scidataguard = "scidataguard.cli:main"
+
+[tool.hatch.build.targets.sdist]
+only-include = ["src", "tests", "docs", "examples", "data", "scripts", "benchmarks", "pyproject.toml", "README.md", "LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "mkdocs.yml", "uv.lock"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.mypy]
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.hatch.build]
+dev-mode-dirs = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["scipy.*", "yaml"]
+ignore_missing_imports = true

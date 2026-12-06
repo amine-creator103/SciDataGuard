@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible software or scientific correctness problem.
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Synthetic input and reproduction steps
+      description: Include the smallest shareable input, schema, and exact commands.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: Include relevant output and a reference calculation when applicable.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: SciDataGuard and Python versions, operating system
+    validations:
+      required: true

@@ -1,0 +1,16 @@
+site_name: SciDataGuard
+strict: true
+nav:
+  - Home: index.md
+  - Schema and ingestion: schema.md
+  - Validation and quality: validation.md
+  - Units and uncertainty: measurements.md
+  - Provenance and reports: provenance.md
+  - Optional analysis and workflows: optional.md
+  - API and CLI: api.md
+  - Limitations: limitations.md
+  - Decisions: design-decisions.md
+  - Related work: landscape.md
+  - Implementation status: implementation-status.md
+  - Release checks: release-process.md
+  - Roadmap: roadmap.md

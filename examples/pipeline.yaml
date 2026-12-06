@@ -1,0 +1,25 @@
+version: 1
+input: data/synthetic_measurements.csv
+schema:
+  columns:
+    - name: sample_id
+      dtype: string
+      unique: true
+    - name: temperature
+      dtype: float
+      unit: degC
+    - name: pressure
+      dtype: float
+      unit: kPa
+      uncertainty_column: u_pressure
+    - name: u_pressure
+      dtype: float
+      unit: kPa
+steps:
+  - op: convert_units
+    column: pressure
+    target_unit: Pa
+  - op: missing
+    columns: [temperature]
+    policy: drop
+report: pipeline-audit.json

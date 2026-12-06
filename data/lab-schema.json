@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "columns": [
+    {"name": "sample_id", "dtype": "string", "nullable": false, "unique": true},
+    {"name": "timestamp", "dtype": "datetime", "nullable": false},
+    {"name": "temperature", "dtype": "float", "unit": "degC", "nullable": false},
+    {"name": "pressure", "dtype": "float", "unit": "kPa", "min_value": 0, "uncertainty_column": "u_pressure"},
+    {"name": "u_pressure", "dtype": "float", "unit": "kPa"}
+  ],
+  "primary_key": ["sample_id"],
+  "timestamp_column": "timestamp",
+  "require_timezone": true,
+  "extra_columns": "error"
+}
