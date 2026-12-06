@@ -7,6 +7,7 @@
   covariance propagation, and overflowing finite time-series averages.
 - Bound record, field and table allocation, and guard against silent data loss in Excel and Parquet.
 - Add an independent audit report, scientific validation matrix, and regression coverage.
+- Document copyright and private vulnerability reporting, and scan source and dependencies in CI.
 
 ## 0.1.0
 

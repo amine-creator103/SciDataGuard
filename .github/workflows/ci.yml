@@ -45,6 +45,10 @@ jobs:
       - run: python -m ruff check .
       - run: python -m ruff format --check .
       - run: python -m mypy src/scidataguard
+      - name: Scan Python source for common security issues
+        run: python -m bandit -q -r src/scidataguard scripts examples benchmarks
+      - name: Audit installed Python dependencies
+        run: python -m pip_audit --skip-editable --progress-spinner off
       - run: python -m pytest --cov=scidataguard --cov-branch --cov-report=term
       - run: python -m mkdocs build --strict
       - run: python -m build
