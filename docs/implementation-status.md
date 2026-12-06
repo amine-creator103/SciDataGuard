@@ -5,10 +5,10 @@
 | A Discovery | Verified | New src-layout repository. PyPI JSON endpoint returned 404 for the provisional distribution name at the time checked |
 | B Core ingestion and validation | Verified | Bounded CSV, typed schemas, positional rule results, validate CLI |
 | C Measurement audit | Verified | Profiling, explicit missingness, affine units and uncertainty, independent propagation, JSON and provenance |
-| D Build and documentation | Implemented | Wheel, sdist, strict MkDocs and CI workflow |
+| D Build and documentation | Verified locally | Wheel, sdist, strict MkDocs and CI workflow |
 | E Stable expansion | Verified locally | Flat JSON, Parquet, Excel, time-series, statistics/signals, anomalies, covariance, YAML/JSON pipeline, HTML and plots |
 | F Experimental | Verified locally | Seeded Monte Carlo for independent normal inputs and one vectorized scalar output per draw |
-| G Release audit | Implemented | Dependency audit, local verification, reviewed public candidate |
+| G Release audit | Verified locally | Dependency audit, local verification, reviewed public candidate |
 
 The experimental roadmap still includes Polars and xarray interoperability,
 chunked mergeable statistics, plugin discovery, and benchmark scaling beyond

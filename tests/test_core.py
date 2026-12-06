@@ -77,10 +77,12 @@ def test_invalid_csv(tmp_path, raw):
         read_csv(source)
 
 
-def test_csv_limits_and_multiline(tmp_path):
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_csv_limits_and_multiline(tmp_path, newline):
     source = tmp_path / "input.csv"
-    source.write_text('id;label\n01;"a;\nb""c"\n02;z\n')
-    assert read_csv(source, options=CSVOptions(delimiter=";")).frame.iloc[0, 1] == 'a;\nb"c'
+    text = 'id;label\n01;"a;\nb""c"\n02;z\n'
+    source.write_bytes(text.replace("\n", newline).encode("utf-8"))
+    assert read_csv(source, options=CSVOptions(delimiter=";")).frame.iloc[0, 1] == f'a;{newline}b"c'
     for options in (
         CSVOptions(delimiter=";", max_bytes=4),
         CSVOptions(delimiter=";", max_rows=1),

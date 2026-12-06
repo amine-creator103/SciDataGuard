@@ -26,7 +26,8 @@ expected column count. Default limits are 64 MiB and one million records,
 subject also to the standard CSV parser's field-size limit. Malformed
 quoting, duplicate headers and incorrect widths fail the read. A single-field
 header containing a common alternate delimiter can be rejected as ambiguous.
-An explicitly declared header name overrides this heuristic.
+An explicitly declared header name overrides this heuristic. Quoted multiline
+fields retain their original LF or CRLF line endings.
 
 Without a schema, fields remain strings. With a schema, numbers use decimal
 lexical syntax, booleans use true/false, and datetimes use Python ISO parsing.
