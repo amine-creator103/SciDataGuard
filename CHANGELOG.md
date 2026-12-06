@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Preserve nanosecond timestamp precision and exact ordering at large schema bounds.
+- Correct descriptive reductions, large-offset regression and correlation, spectral scaling,
+  covariance propagation, and overflowing finite time-series averages.
+- Bound record, field and table allocation, and guard against silent data loss in Excel and Parquet.
+- Add an independent audit report, scientific validation matrix, and regression coverage.
+
 ## 0.1.0
 
 - Add local CSV ingestion, versioned schema validation, and quality profiles.

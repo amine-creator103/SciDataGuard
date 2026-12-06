@@ -1,4 +1,6 @@
 /SciDataGuard_Codex_*.xml
+/SciDataGuard_Full_Audit_Codex_Prompt.xml
+/coverage.xml
 /.agents/
 /.codex/
 /.aws/

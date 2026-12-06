@@ -10,8 +10,9 @@ are accepted with zero rows and still checked for required columns.
 
 Profiles report missing fraction over all rows, or null for zero rows.
 Missing, finite numeric, nonfinite numeric and nonnumeric counts partition
-the cells. Distinct counts exclude missing values. Summaries use finite real
-numbers as binary64, linear quartiles (25%, 50%, 75%) and sample SD with
+the cells. Distinct counts exclude missing values. Large bound comparisons
+preserve integer ordering across the binary64 exact-integer threshold.
+Summaries use finite real numbers as binary64, linear quartiles (25%, 50%, 75%) and sample SD with
 `ddof=1`. Undefined or overflowing SD is null with a status. Mixed columns
 summarize the numeric subset and retain separate category counts.
 

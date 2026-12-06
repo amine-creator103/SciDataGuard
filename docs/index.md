@@ -10,6 +10,7 @@ violations. Each output path must be new unless the CLI's `--overwrite` is given
 
 - [Schema and ingestion](schema.md)
 - [Validation and quality](validation.md)
+- [Scientific validation matrix](scientific-validation.md)
 - [Units and uncertainty](measurements.md)
 - [Provenance and reporting](provenance.md)
 - [API and CLI](api.md)

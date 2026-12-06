@@ -1,6 +1,7 @@
 # Units and uncertainty
 
 Units are schema metadata interpreted by the built-in Pint registry.
+Use compound unit expressions such as `m/s**2` with bounded literal powers.
 Conversions preserve row order and missingness. They update the declared unit,
 bounds, and numeric categories. Use `degC` or `degF` for absolute temperatures
 and `delta_degC` or `delta_degF` for their differences. For example, 0 °C is

@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 import numpy as np
 
+from ._numerics import linear_quantiles, sample_std, stable_mean
 from .dataset import ScientificDataset
 from .exceptions import ValidationError
 from .provenance import scalar
@@ -51,9 +52,14 @@ def profile(dataset: ScientificDataset) -> QualityProfile:
     rows = len(dataset._frame)
     for name, series in dataset._frame.items():
         observed = series.dropna()
-        typed = observed.map(lambda v: matches(v, "float")).astype(bool)
-        numeric = observed[typed]
-        sample = numeric[numeric.map(finite).astype(bool)].to_numpy(dtype=float)
+        if observed.dtype.kind in "iuf":
+            numeric = observed
+            numbers = numeric.to_numpy(dtype=float)
+            sample = numbers[np.isfinite(numbers)]
+        else:
+            typed = observed.map(lambda v: matches(v, "float")).astype(bool)
+            numeric = observed[typed]
+            sample = numeric[numeric.map(finite).astype(bool)].to_numpy(dtype=float)
         n = len(sample)
         nonfinite, nonnumeric = len(numeric) - n, len(observed) - len(numeric)
         missing = rows - len(observed)
@@ -67,15 +73,16 @@ def profile(dataset: ScientificDataset) -> QualityProfile:
         if n:
             minimum, maximum = float(sample.min()), float(sample.max())
             constant = minimum == maximum
-            scale = max(abs(minimum), abs(maximum)) or 1.0
-            scaled = sample / scale
-            mean = float(scaled.mean()) * scale
-            q1, median, q3 = (float(q) * scale for q in np.quantile(scaled, [0.25, 0.5, 0.75]))
+            mean = stable_mean(sample)
+            q1, median, q3 = linear_quantiles(sample, (0.25, 0.5, 0.75))
             quantiles = (q1, median, q3)
             if n > 1:
-                candidate = float(scaled.std(ddof=1)) * scale
+                candidate = sample_std(sample)
                 std, std_status = (candidate, "ok") if finite(candidate) else (None, "overflow")
-            if status == "numeric" and constant:
+            if constant and numeric.nunique() > 1 and not nonfinite:
+                constant, std, std_status = None, None, "precision_limit"
+                status = "precision_limit"
+            elif status == "numeric" and constant:
                 status = "constant"
         summaries.append(
             ColumnProfile(
@@ -155,9 +162,9 @@ def apply_missing(
                         "Statistical imputation needs finite numeric observations"
                     )
                 series = observed.to_numpy(dtype=float)
-                scale = float(np.max(np.abs(series))) or 1.0
-                center = np.mean(series / scale) if policy == "mean" else np.median(series / scale)
-                fill = float(center) * scale
+                fill = (
+                    stable_mean(series) if policy == "mean" else linear_quantiles(series, (0.5,))[0]
+                )
             if spec is not None and not matches(fill, spec.dtype):
                 raise ValidationError("Fill value does not match the declared dtype")
             # Object storage preserves valid fills for nullable and categorical pandas arrays.

@@ -9,6 +9,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._numerics import centered_sample, stable_mean
 from .adapters import _optional
 from .exceptions import ValidationError
 
@@ -32,10 +33,6 @@ def _pair(x: ArrayLike, y: ArrayLike) -> tuple[NDArray[np.float64], NDArray[np.f
     return left[keep], right[keep]
 
 
-def _scale(values: NDArray[np.float64]) -> float:
-    return float(np.max(np.abs(values))) or 1.0
-
-
 @dataclass(frozen=True, slots=True)
 class Correlation:
     method: str
@@ -56,18 +53,12 @@ def correlation(
         return Correlation(method, n, None, "insufficient_data")
     if np.all(left == left[0]) or np.all(right == right[0]):
         return Correlation(method, n, None, "constant")
-    scipy_stats = _optional("scipy.stats", "analysis")
     if method == "spearman":
+        scipy_stats = _optional("scipy.stats", "analysis")
         left = scipy_stats.rankdata(left)
         right = scipy_stats.rankdata(right)
-    # Center explicitly, then rescale before normalizing to avoid underflow
-    # in the norms of almost constant inputs.
-    left = left / _scale(left)
-    right = right / _scale(right)
-    left -= left.mean()
-    right -= right.mean()
-    left /= _scale(left)
-    right /= _scale(right)
+    left, _ = centered_sample(left)
+    right, _ = centered_sample(right)
     norm = float(np.linalg.norm(left) * np.linalg.norm(right))
     if norm == 0:
         return Correlation(method, n, None, "precision_limit")
@@ -93,23 +84,21 @@ def linear_regression(x: ArrayLike, y: ArrayLike) -> Regression:
         return Regression(n, None, None, None, "constant_predictor")
     if np.all(right == right[0]):
         return Regression(n, 0.0, float(right[0]), None, "constant_response")
-    x_scale, y_scale = _scale(left), _scale(right)
-    xs, ys = left / x_scale, right / y_scale
-    xc, yc = xs - xs.mean(), ys - ys.mean()
-    x_spread, y_spread = _scale(xc), _scale(yc)
+    xc, x_scale = centered_sample(left)
+    yc, y_scale = centered_sample(right)
     if not np.any(xc) or not np.any(yc):
         return Regression(n, None, None, None, "precision_limit")
-    xc, yc = xc / x_spread, yc / y_spread
     coefficient = float((xc @ yc) / (xc @ xc))
-    slope_scaled = coefficient * (y_spread / x_spread)
-    lm, le = math.frexp(slope_scaled)
+    lm, le = math.frexp(coefficient)
     ym, ye = math.frexp(y_scale)
     xm, xe = math.frexp(x_scale)
     try:
         slope = math.ldexp(lm * ym / xm, le + ye - xe)
     except OverflowError:
         return Regression(n, None, None, None, "overflow")
-    intercept = (float(ys.mean()) - slope_scaled * float(xs.mean())) * y_scale
+    x_mean, y_mean = stable_mean(left), stable_mean(right)
+    scale = max(abs(x_mean), abs(y_mean)) or 1.0
+    intercept = (y_mean / scale - slope * (x_mean / scale)) * scale
     if not math.isfinite(intercept):
         return Regression(n, None, None, None, "overflow")
     r_squared = float(np.clip((xc @ yc) ** 2 / ((xc @ xc) * (yc @ yc)), 0.0, 1.0))
@@ -138,12 +127,11 @@ def mean_interval(values: ArrayLike, *, level: float = 0.95) -> MeanInterval:
             n, level, float(sample[0]) if n else None, None, None, "insufficient_data"
         )
     stats = _optional("scipy.stats", "analysis")
-    scale = _scale(sample)
-    scaled = sample / scale
-    average = float(scaled.mean())
+    centered, scale = centered_sample(sample)
+    average = stable_mean(sample)
     critical = float(stats.t.isf((1 - level) / 2, n - 1))
-    radius = critical * float(scaled.std(ddof=1)) / math.sqrt(n)
-    lower, upper = (average - radius) * scale, (average + radius) * scale
+    radius = (math.sqrt(float(centered @ centered) / (n - 1) / n) * critical) * scale
+    lower, upper = average - radius, average + radius
     if not all(map(math.isfinite, (lower, upper))):
-        return MeanInterval(n, level, average * scale, None, None, "overflow")
-    return MeanInterval(n, level, average * scale, lower, upper, "ok")
+        return MeanInterval(n, level, average, None, None, "overflow")
+    return MeanInterval(n, level, average, lower, upper, "ok")

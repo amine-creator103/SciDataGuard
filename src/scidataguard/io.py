@@ -22,6 +22,7 @@ from .provenance import canonical
 from .schema import DatasetSchema
 
 _FLOAT = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_FRACTIONAL_SECONDS = re.compile(r"(?:[Tt ]\d{2}:?\d{2}:?\d{2})[.,]([0-9]+)")
 _INT = re.compile(r"[+-]?[0-9]+")
 _INFINITY = {"inf", "+inf", "-inf", "infinity", "+infinity", "-infinity"}
 
@@ -36,6 +37,9 @@ class CSVOptions:
     max_bytes: int = 64 * 1024**2
     max_rows: int = 1_000_000
     expected_columns: int | None = None
+    max_columns: int = 4096
+    max_cells: int = 2_000_000
+    max_record_chars: int = 1024**2
 
     def __post_init__(self) -> None:
         if (
@@ -48,7 +52,16 @@ class CSVOptions:
             raise SchemaError("Delimiter and quote must be distinct single characters")
         if not isinstance(self.encoding, str):
             raise SchemaError("Encoding must be text")
-        if any(type(n) is not int or n <= 0 for n in (self.max_bytes, self.max_rows)):
+        if any(
+            type(n) is not int or n <= 0
+            for n in (
+                self.max_bytes,
+                self.max_rows,
+                self.max_columns,
+                self.max_cells,
+                self.max_record_chars,
+            )
+        ):
             raise SchemaError("CSV limits must be positive integers")
         if self.expected_columns is not None and (
             type(self.expected_columns) is not int or self.expected_columns <= 0
@@ -97,7 +110,13 @@ def parse_cell(value: str, dtype: str) -> Any:
         if dtype == "boolean" and token.lower() in ("true", "false"):
             return token.lower() == "true"
         if dtype == "datetime":
-            return datetime.fromisoformat(token)
+            parsed = datetime.fromisoformat(token)
+            fraction = _FRACTIONAL_SECONDS.search(token)
+            if fraction is not None and len(fraction[1]) > 6:
+                if len(fraction[1]) > 9:
+                    return value
+                return pd.Timestamp(token.replace(",", ".", 1))
+            return parsed
     except (ValueError, OverflowError):
         pass
     return value
@@ -113,8 +132,15 @@ def _records(text: str, opts: CSVOptions) -> Iterator[list[str]]:
     pattern = re.compile(f"{field}(?:{delim}{field})*(?:\\r\\n|\\r|\\n)?")
     lines: list[str] = []
 
+    record_chars = 0
+
     def observed() -> Iterator[str]:
-        for line in io.StringIO(text, newline=""):
+        nonlocal record_chars
+        stream = io.StringIO(text, newline="")
+        while line := stream.readline(opts.max_record_chars + 1):
+            record_chars += len(line)
+            if record_chars > opts.max_record_chars:
+                raise DataReadError("CSV exceeds the logical record character limit")
             lines.append(line)
             yield line
 
@@ -122,6 +148,9 @@ def _records(text: str, opts: CSVOptions) -> Iterator[list[str]]:
     for row in reader:
         raw = "".join(lines)
         lines.clear()
+        record_chars = 0
+        if len(row) > opts.max_columns:
+            raise DataReadError("CSV exceeds the column limit")
         if not pattern.fullmatch(raw):
             raise DataReadError(f"Invalid CSV quoting ending at line {reader.line_num}")
         yield row
@@ -149,6 +178,7 @@ def read_csv(
             raise DataReadError("CSV header does not match expected column count")
         if (
             len(header) == 1
+            and not text.startswith(opts.quotechar)
             and header[0] not in {c.name for c in spec.columns}
             and any(sep in header[0] for sep in (",", ";", "\t", "|") if sep != opts.delimiter)
         ):
@@ -161,6 +191,8 @@ def read_csv(
                 raise DataReadError("CSV exceeds the row limit")
             if len(row) != len(header):
                 raise DataReadError(f"Inconsistent CSV width in data record {index}")
+            if index * len(header) > opts.max_cells:
+                raise DataReadError("CSV exceeds the cell limit")
             rows.append(
                 [
                     None if value in tokens else parse_cell(value, types.get(name, "string"))

@@ -22,15 +22,17 @@ links one distinct numeric companion. `description` is optional metadata.
 CSV reads regular local files with one header, UTF-8 with optional BOM, comma
 delimiter, double quotes and doubled internal quotes by default. Supply
 `CSVOptions` for dialect, encoding, byte and record limits, or an exact
-expected column count. Default limits are 64 MiB and one million records,
-subject also to the standard CSV parser's field-size limit. Malformed
+expected column count. Default limits are 64 MiB, one million records, 4,096 columns, two million
+data cells, and 1,048,576 characters per logical record. The standard CSV
+parser also imposes its field-size limit. Malformed
 quoting, duplicate headers and incorrect widths fail the read. A single-field
 header containing a common alternate delimiter can be rejected as ambiguous.
 An explicitly declared header name overrides this heuristic. Quoted multiline
 fields retain their original LF or CRLF line endings.
 
 Without a schema, fields remain strings. With a schema, numbers use decimal
-lexical syntax, booleans use true/false, and datetimes use Python ISO parsing.
+lexical syntax, booleans use true/false, and datetimes use ISO parsing with up to nine fractional second digits. Longer
+fractional precision remains text and fails datetime validation.
 Unparseable tokens remain strings for validation. NaN spelled as text stays
 text unless configured as a missing token. Infinity parses as a nonfinite
 number in float columns. Whitespace is preserved in strings and identifiers.

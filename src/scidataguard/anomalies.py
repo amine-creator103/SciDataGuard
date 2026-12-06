@@ -9,8 +9,9 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
+from ._numerics import normalized_deltas
 from .exceptions import ValidationError
-from .stats import _scale, _vector
+from .stats import _vector
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +46,7 @@ def flag_anomalies(
     flags = np.zeros(len(vector), dtype=bool)
     status = "insufficient_data"
     if n >= minimum:
-        sample = vector[keep]
-        sample = sample / _scale(sample)
+        sample, _ = normalized_deltas(vector[keep])
         if method == "iqr":
             low, high = np.quantile(sample, [0.25, 0.75])
             spread = float(high - low)

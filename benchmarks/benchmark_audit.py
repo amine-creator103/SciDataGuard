@@ -60,6 +60,8 @@ def main() -> None:
                     "seed": args.seed,
                     "repetitions": args.repeat,
                     "median_seconds": statistics.median(times),
+                    "min_seconds": min(times),
+                    "max_seconds": max(times),
                     "peak_python_allocation_bytes": peak,
                     "platform": platform.system(),
                     "machine": platform.machine(),

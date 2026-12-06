@@ -16,6 +16,7 @@ from .exceptions import UnitConversionError
 
 _ABSOLUTE = {"degree_Celsius": "delta_degC", "degree_Fahrenheit": "delta_degF"}
 _DELTA = {"delta_degree_Celsius", "delta_degree_Fahrenheit"}
+_POWER = re.compile(r"\*\*\s*([+-]?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+))(?=\s*(?:[*/)]|$))")
 _SIMPLE = re.compile(r"[A-Za-z_µμ°%][A-Za-z_µμ°%0-9]*")
 
 
@@ -32,9 +33,17 @@ def parse_unit(text: str, *, delta: bool = False) -> Any:
         or not re.fullmatch(r"[A-Za-z_µμ°%0-9*/().+ \-]+", text)
     ):
         raise UnitConversionError("Unsupported unit syntax")
-    # Limit exponent size before handing expressions to Pint.
-    if any(int(token) > 100 for token in re.findall(r"[0-9]+", text)):
-        raise UnitConversionError("Unit exponent or numeric token exceeds limit")
+    # Bound expression work before handing the unit expression to Pint.
+    powers = _POWER.findall(text)
+    stripped = _POWER.sub("@", text)
+    remaining = _SIMPLE.sub("u", stripped)
+    if (
+        any(abs(float(power)) > 100 for power in powers)
+        or stripped.count("(") > 6
+        or "**" in stripped
+        or re.search(r"@\s*@|[0-9.][0-9.]|[02-9.+-]", remaining)
+    ):
+        raise UnitConversionError("Unit expression contains an unsupported power or numeric factor")
     registry = _registry()
     try:
         unit = registry.parse_units(text, as_delta=False)
@@ -48,7 +57,7 @@ def parse_unit(text: str, *, delta: bool = False) -> Any:
                     raise UnitConversionError(
                         "Use explicit delta units for temperature differences"
                     )
-    except (pint.PintError, TypeError, ValueError, ArithmeticError) as exc:
+    except (pint.PintError, TypeError, ValueError, ArithmeticError, AssertionError) as exc:
         raise UnitConversionError("Invalid or unsupported unit") from exc
     return unit
 
@@ -107,8 +116,17 @@ def convert_units(dataset: ScientificDataset, column: str, target_unit: str) -> 
         result.loc[present] = _apply(series[present].to_numpy(dtype=float), from_unit, to_unit)
         frame[name] = result
 
+        def metadata_value(value: str | float | bool) -> float:
+            if isinstance(value, (str, bool)):
+                raise UnitConversionError("Unit conversion requires numeric schema constraints")
+            if isinstance(value, int) and int(float(value)) != value:
+                raise UnitConversionError(
+                    "Integer schema constraint cannot be represented exactly as binary64"
+                )
+            return float(_apply(float(value), from_unit, to_unit))
+
         def bound(value: float | None) -> float | None:
-            return None if value is None else float(_apply(float(value), from_unit, to_unit))
+            return None if value is None else metadata_value(value)
 
         specs[name] = replace(
             original,
@@ -118,9 +136,7 @@ def convert_units(dataset: ScientificDataset, column: str, target_unit: str) -> 
             max_value=bound(original.max_value),
             allowed_values=None
             if original.allowed_values is None
-            else tuple(
-                float(_apply(float(value), from_unit, to_unit)) for value in original.allowed_values
-            ),
+            else tuple(metadata_value(value) for value in original.allowed_values),
         )
 
     transform(column, source, target)

@@ -86,8 +86,9 @@ def propagate_covariance(
 ) -> NDArray[np.float64]:
     """Return output covariance J C Jᵀ for a caller-supplied first-order Jacobian.
 
-    Tolerance is relative to the largest covariance entry, for both symmetry
-    and positive semidefiniteness. Input representations must use coherent units.
+    Tolerance is applied to normalized correlations, for symmetry and
+    positive semidefiniteness. Zero variances require zero cross-covariances.
+    Input representations must use coherent units.
     """
     jac, cov = _input(jacobian), _input(covariance)
     if (
@@ -97,8 +98,22 @@ def propagate_covariance(
         or not 0 <= tolerance <= 1e-3
     ):
         raise UncertaintyError("Invalid covariance or Jacobian shape or tolerance")
-    scale = float(np.max(np.abs(cov))) or 1.0
-    normalized = cov / scale
+    variances = np.diag(cov)
+    if np.any(variances < 0):
+        raise UncertaintyError("Covariance variances must be nonnegative")
+    zero = variances == 0
+    if np.any(cov[zero] != 0) or np.any(cov[:, zero] != 0):
+        raise UncertaintyError("Zero-variance variables cannot have nonzero covariance")
+    deviations = np.sqrt(variances)
+    scales = np.where(zero, 1.0, deviations)
+    # Divide by the larger scale first. For a valid covariance this quotient
+    # is bounded by the smaller scale even for very unequal variances.
+    larger = np.maximum(scales[:, None], scales[None, :])
+    smaller = np.minimum(scales[:, None], scales[None, :])
+    with np.errstate(over="ignore", invalid="ignore"):
+        normalized = (cov / larger) / smaller
+    if not np.isfinite(normalized).all() or np.any(np.abs(normalized) > 1 + tolerance):
+        raise UncertaintyError("Covariance must be positive semidefinite")
     if np.max(np.abs(normalized - normalized.T)) > tolerance:
         raise UncertaintyError("Covariance must be symmetric")
     try:
@@ -109,7 +124,7 @@ def propagate_covariance(
         raise UncertaintyError("Covariance must be positive semidefinite")
     factor = vectors * np.sqrt(np.maximum(eigenvalues, 0))
     with np.errstate(over="ignore", invalid="ignore"):
-        projection = (jac @ factor) * np.sqrt(scale)
+        projection = (jac * deviations) @ factor
         output = projection @ projection.T
     if not np.isfinite(output).all():
         raise UncertaintyError("Covariance propagation overflowed")

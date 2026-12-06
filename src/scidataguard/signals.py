@@ -9,6 +9,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._numerics import normalized_deltas
 from .adapters import _optional
 from .exceptions import ValidationError
 from .stats import _vector
@@ -58,9 +59,12 @@ def fft_amplitude(
     """Single-sided rectangular-window amplitude. Double interior bins only."""
     sample = _signal(values, sample_rate, sample_times, tolerance)
     n = len(sample)
-    bins = np.fft.rfft(sample / n)
+    scale = float(np.max(np.abs(sample))) or 1.0
+    bins = np.fft.rfft(sample / scale) / n
     amplitude = np.abs(bins)
     amplitude[1 : -1 if n % 2 == 0 else None] *= 2
+    with np.errstate(over="ignore"):
+        amplitude *= scale
     if not np.isfinite(amplitude).all():
         raise ValidationError("FFT amplitude overflowed")
     frequency = (np.arange(len(bins), dtype=float) / n) * sample_rate
@@ -137,9 +141,9 @@ def detrend(
     """Remove a fitted linear trend over uniformly sampled observations."""
     sample = _signal(values, sample_rate, sample_times, tolerance)
     scipy_signal = _optional("scipy.signal", "analysis")
-    scale = float(np.max(np.abs(sample))) or 1.0
+    shifted, scale = normalized_deltas(sample)
     with np.errstate(over="ignore"):
-        result = scipy_signal.detrend(sample / scale, type="linear") * scale
+        result = scipy_signal.detrend(shifted, type="linear") * scale
     if not np.isfinite(result).all():
         raise ValidationError("Detrending overflowed")
     return result

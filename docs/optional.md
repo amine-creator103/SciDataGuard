@@ -20,12 +20,12 @@ python -m pip install '.[analysis,parquet,excel,pipeline,plots]'
 ## Adapters
 
 JSON requires an array of records with the same field set and scalar finite
-values or null. Parquet supports scalar Arrow types representable by the table
+values or null. The default JSON limits are one million records and two million cells. Parquet supports scalar Arrow types representable by the table
 model. The optional schema metadata is versioned. A supplied schema takes
 precedence. Parquet excludes the pandas index, original Arrow/pandas backend
 details and operation history. Nullable integers and booleans retain their
-type, including nulls. Excel reads a single named OOXML sheet in read-only
-mode. Formulas are never evaluated and may appear as missing or stale cached
+type, including nulls. A table with rows and no fields cannot be exported. Excel streams a single named OOXML sheet using a hardened XML parser.
+Limits apply to actual rows and columns even when advisory dimensions are stale. Formulas are never evaluated and may appear as missing or stale cached
 values. Macros and workbook links are not kept. File limits and metadata
 checks reduce resource risks. Native decoders require trusted input or
 external resource isolation for hostile files.
@@ -64,9 +64,10 @@ errors.
 
 For `propagate_covariance(J, C)`, supply a Jacobian with one row per output
 and one column per input, and a covariance matrix in compatible numerical units.
-The function estimates output covariance as J C Jᵀ. Relative eigenvalue and
-symmetry tolerance is applied after scaling by the largest absolute covariance
-entry. Roundoff-size negative eigenvalues are clipped to zero. Output
+The function estimates output covariance as J C Jᵀ. It treats variances
+individually and evaluates tolerance on the corresponding correlation matrix.
+Negative variances and nonzero covariances for zero-variance inputs are rejected.
+Roundoff-size negative correlation eigenvalues are clipped to zero. Output
 standard uncertainties are square roots of diagonal entries.
 
 ## Local pipelines and reporting

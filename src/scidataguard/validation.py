@@ -77,6 +77,19 @@ def finite(value: Any) -> bool:
         return False
 
 
+def _outside_bound(values: pd.Series, bound: float, *, lower: bool) -> pd.Series:
+    # NumPy may promote an integral operand to binary64 before comparison.
+    # Use exact Python int/float comparison near and above the 53-bit boundary.
+    if abs(bound) >= 2**53:
+
+        def compare(value: Any) -> bool:
+            native = int(value) if isinstance(value, (int, np.integer)) else float(value)
+            return native < bound if lower else native > bound
+
+        return values.map(compare).astype(bool)
+    return values < bound if lower else values > bound
+
+
 def validate(
     dataset: ScientificDataset, *, strict: bool = False, sample_limit: int = 10
 ) -> ValidationReport:
@@ -122,16 +135,27 @@ def validate(
             continue
         series = frame[name]
         present = series.notna()
-        typed = (
-            series.map(lambda value, dtype=spec.dtype: matches(value, dtype)).astype(bool) & present
+        kind = series.dtype.kind
+        native_numeric = kind in "iuf" and (
+            spec.dtype == "float" or (spec.dtype == "integer" and kind in "iu")
         )
+        if native_numeric:
+            typed = present
+        else:
+            typed = (
+                series.map(lambda value, dtype=spec.dtype: matches(value, dtype)).astype(bool)
+                & present
+            )
         if not spec.nullable:
             add("missing_value", "Missing value is forbidden", name, ~present)
         add("dtype_mismatch", "Cell does not match its declared dtype", name, present & ~typed)
         eligible = typed.copy()
         if spec.dtype in ("float", "integer"):
-            good = series[typed].map(finite).astype(bool)
-            eligible.loc[typed] = good.to_numpy()
+            if native_numeric:
+                eligible &= np.isfinite(series.to_numpy(dtype=float, na_value=np.nan))
+            else:
+                good = series[typed].map(finite).astype(bool)
+                eligible.loc[typed] = good.to_numpy()
             add(
                 "non_finite",
                 "Number is nonfinite or outside floating-point range",
@@ -142,9 +166,9 @@ def validate(
             if spec.min_value is not None or spec.max_value is not None:
                 bad = pd.Series(False, index=selected.index)
                 if spec.min_value is not None:
-                    bad |= selected < spec.min_value
+                    bad |= _outside_bound(selected, spec.min_value, lower=True)
                 if spec.max_value is not None:
-                    bad |= selected > spec.max_value
+                    bad |= _outside_bound(selected, spec.max_value, lower=False)
                 mask = eligible.copy()
                 mask.loc[eligible] = bad.to_numpy()
                 add("out_of_range", "Value lies outside the inclusive bounds", name, mask)

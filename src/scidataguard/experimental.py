@@ -9,6 +9,7 @@ from typing import Literal
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._numerics import linear_quantiles, sample_std, stable_mean
 from .exceptions import UncertaintyError
 from .uncertainty import _input
 
@@ -79,12 +80,8 @@ def monte_carlo_normal(
     if (invalid == "raise" and not good_outputs.all()) or int(good_outputs.sum()) < 2:
         raise UncertaintyError("The model produced invalid draws")
     values = values[good_outputs]
-    scale = float(np.max(np.abs(values))) or 1.0
-    scaled = values / scale
-    mean, std = float(scaled.mean()) * scale, float(scaled.std(ddof=1)) * scale
-    quantiles = tuple(
-        float(q) * scale for q in np.quantile(scaled, quantile_levels, method="linear")
-    )
+    mean, std = stable_mean(values), sample_std(values)
+    quantiles = linear_quantiles(values, quantile_levels)
     if not np.isfinite(std):
         raise UncertaintyError("Sample standard deviation overflowed")
     return MonteCarloResult(

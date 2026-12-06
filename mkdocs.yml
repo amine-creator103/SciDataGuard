@@ -4,6 +4,7 @@ nav:
   - Home: index.md
   - Schema and ingestion: schema.md
   - Validation and quality: validation.md
+  - Scientific validation matrix: scientific-validation.md
   - Units and uncertainty: measurements.md
   - Provenance and reports: provenance.md
   - Optional analysis and workflows: optional.md

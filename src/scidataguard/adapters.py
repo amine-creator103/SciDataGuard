@@ -49,7 +49,12 @@ def _table(rows: list[dict[str, Any]], schema: DatasetSchema) -> pd.DataFrame:
 
 
 def read_json(
-    path: str | Path, *, schema: DatasetSchema | None = None, max_bytes: int = _LIMIT
+    path: str | Path,
+    *,
+    schema: DatasetSchema | None = None,
+    max_bytes: int = _LIMIT,
+    max_rows: int = 1_000_000,
+    max_cells: int = 2_000_000,
 ) -> ScientificDataset:
     """Read a JSON array of flat records with a common field set."""
     content, source = _read(path, max_bytes)
@@ -59,8 +64,12 @@ def read_json(
         raise DataReadError("Invalid record-oriented JSON") from exc
     if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
         raise DataReadError("JSON input must be an array of objects")
+    if len(rows) > max_rows:
+        raise DataReadError("JSON exceeds the row limit")
     if rows:
         keys = rows[0].keys()
+        if len(rows) * len(keys) > max_cells:
+            raise DataReadError("JSON exceeds the cell limit")
         if any(
             row.keys() != keys or any(isinstance(v, (list, dict)) for v in row.values())
             for row in rows
@@ -137,6 +146,8 @@ def write_parquet(
     """Write a table without its index, with versioned schema metadata."""
     arrow = _optional("pyarrow", "parquet")
     parquet = _optional("pyarrow.parquet", "parquet")
+    if len(dataset._frame) and not len(dataset._frame.columns):
+        raise ValidationError("Parquet cannot preserve rows in a table without fields")
     try:
         table = arrow.Table.from_pandas(dataset._frame, preserve_index=False)
         table = table.replace_schema_metadata(
@@ -160,7 +171,13 @@ def read_excel(
 ) -> ScientificDataset:
     """Read cached values from one named OOXML sheet without evaluating formulas."""
     openpyxl = _optional("openpyxl", "excel")
-    _optional("defusedxml", "excel")
+    xml = _optional("defusedxml.ElementTree", "excel")
+    xml_common = _optional("defusedxml.common", "excel")
+    if not openpyxl.xml.DEFUSEDXML:
+        raise DataReadError("Excel requires openpyxl's hardened XML parser")
+    xml_errors: tuple[type[Exception], ...] = (xml.ParseError, xml_common.DefusedXmlException)
+    if openpyxl.xml.LXML:
+        xml_errors += (_optional("lxml.etree", "excel").XMLSyntaxError,)
     content, source = _read(path, max_bytes)
     spec = schema or DatasetSchema()
     try:
@@ -179,19 +196,32 @@ def read_excel(
             if sheet not in workbook.sheetnames:
                 raise DataReadError("Named Excel sheet is absent")
             page = workbook[sheet]
-            if (
-                page.max_row is None
-                or page.max_column is None
-                or page.max_row * page.max_column > max_cells
-            ):
-                raise DataReadError("Excel sheet has unavailable or oversized dimensions")
+            if page.max_row and page.max_column and page.max_row * page.max_column > max_cells:
+                raise DataReadError("Excel sheet has oversized dimensions")
+            # Worksheet dimensions are advisory. Stream and bound actual cells.
+            page.reset_dimensions()
             values = page.iter_rows(values_only=True)
             header = next(values, ())
             if not header or any(not isinstance(v, str) or not v.strip() for v in header):
                 raise DataReadError("Excel sheet requires nonempty text headers")
             if len(set(header)) != len(header):
                 raise DataReadError("Excel sheet has duplicate headers")
-            rows = [dict(zip(header, row, strict=True)) for row in values]
+            width = len(header)
+            if width > max_cells:
+                raise DataReadError("Excel sheet exceeds the cell limit")
+            rows = []
+            for index, row in enumerate(values, start=2):
+                if index * width > max_cells:
+                    raise DataReadError("Excel sheet exceeds the cell limit")
+                if any(value is not None for value in row[width:]):
+                    raise DataReadError("Excel has populated cells beyond the header")
+                rows.append(
+                    dict(
+                        zip(
+                            header, (*row[:width], *(None,) * max(0, width - len(row))), strict=True
+                        )
+                    )
+                )
         finally:
             workbook.close()
         frame = _table(rows, spec) if rows else pd.DataFrame(columns=pd.Index(header))
@@ -208,5 +238,6 @@ def read_excel(
         zipfile.BadZipFile,
         openpyxl.utils.exceptions.InvalidFileException,
         ValidationError,
+        *xml_errors,
     ) as exc:
         raise DataReadError("Invalid or unsupported Excel workbook") from exc

@@ -10,6 +10,7 @@ from typing import Literal
 import numpy as np
 import pandas as pd
 
+from ._numerics import stable_mean
 from .dataset import ScientificDataset
 from .exceptions import ValidationError
 from .io import parse_cell
@@ -174,9 +175,13 @@ def resample(
         result = grouped.agg(aggregation)
     except (ValueError, OverflowError) as exc:
         raise ValidationError("Frequency must be a supported fixed interval") from exc
-    if np.isinf(result.to_numpy(dtype=float, na_value=np.nan)).any():
-        raise ValidationError("Resampling overflowed")
-    return pd.DataFrame({"value": result, "observed_count": grouped.count()})
+    counts = grouped.count()
+    if aggregation == "mean":
+        nonfinite = ~np.isfinite(result.to_numpy(dtype=float, na_value=np.nan))
+        for index in result.index[nonfinite & (counts.to_numpy() > 0)]:
+            sample = series.iloc[grouped.indices[index]].dropna().to_numpy(dtype=float)
+            result.loc[index] = stable_mean(sample)
+    return pd.DataFrame({"value": result, "observed_count": counts})
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +258,14 @@ def rolling_mean(
     axis = _axis(dataset, timestamp, timezone)
     values = _measurements(dataset, measurement)
     values.index = axis
-    result = values.rolling(window, min_periods=min_observations, center=center).mean()
-    if np.isinf(result.to_numpy(dtype=float)).any():
-        raise ValidationError("Rolling mean overflowed")
+    rolling = values.rolling(window, min_periods=min_observations, center=center)
+    result = rolling.mean()
+    candidates = ~np.isfinite(result.to_numpy(dtype=float))
+    if candidates.any():
+        for position in np.flatnonzero(
+            candidates & (rolling.count().to_numpy() >= min_observations)
+        ):
+            start = int(position) - (window // 2 if center else window - 1)
+            sample = values.iloc[max(0, start) : start + window].dropna().to_numpy(dtype=float)
+            result.iloc[int(position)] = stable_mean(sample)
     return result
